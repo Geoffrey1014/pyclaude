@@ -1,0 +1,84 @@
+# ─── Claude Code 原版源码 ───
+# 原版 TypeScript 源码（34MB, 1884 文件）用作参考，不应随本学习项目发布
+# 用前导斜杠，仅匹配仓库根的 src/，不影响 pyclaude/src/
+/src/
+
+# ─── Python ───
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual env
+.venv/
+venv/
+env/
+ENV/
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+*.egg
+pip-wheel-metadata/
+.installed.cfg
+
+# Testing / coverage
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+coverage.xml
+*.cover
+
+# Type checking / lint caches
+.mypy_cache/
+.ruff_cache/
+.dmypy.json
+dmypy.json
+.pytype/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# ─── Claude Code harness 本地设置（可能含个人偏好） ───
+.claude/settings.local.json
+.claude/*.local.json
+
+# ─── 环境变量 / 密钥（绝对不能上传） ───
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*_api_key*
+credentials.json
+
+# ─── pyclaude 运行时数据（本地会话 / 日志） ───
+.pyclaude/
+pyclaude_sessions/
+
+# ─── IDE / 编辑器 ───
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.project
+.pydevproject
+
+# ─── macOS ───
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+._*
+
+# ─── 临时文件 ───
+*.log
+*.tmp
+tmp/
+temp/

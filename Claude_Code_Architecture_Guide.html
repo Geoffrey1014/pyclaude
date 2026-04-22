@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude Code Python 重写 - 架构全解</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif; background: #0a0a0f; color: #e0e0e0; line-height: 1.6; }
+
+  /* Header */
+  .header { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%); padding: 40px 0; text-align: center; border-bottom: 2px solid #e94560; }
+  .header h1 { font-size: 32px; color: #fff; margin-bottom: 8px; }
+  .header p { color: #a0a0b0; font-size: 16px; }
+
+  .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+
+  /* Navigation Tabs */
+  .tabs { display: flex; gap: 4px; margin: 30px 0 20px; flex-wrap: wrap; }
+  .tab { padding: 10px 20px; background: #1a1a2e; border: 1px solid #333; border-radius: 8px 8px 0 0; cursor: pointer; color: #888; font-size: 14px; transition: all 0.3s; }
+  .tab:hover { color: #fff; background: #252540; }
+  .tab.active { color: #e94560; border-color: #e94560; border-bottom-color: transparent; background: #151525; }
+
+  .tab-content { display: none; background: #151525; border: 1px solid #333; border-radius: 0 8px 8px 8px; padding: 30px; min-height: 500px; }
+  .tab-content.active { display: block; }
+
+  /* Architecture Diagram */
+  .arch-diagram { display: flex; flex-direction: column; gap: 20px; align-items: center; }
+  .arch-layer { width: 100%; max-width: 900px; border-radius: 12px; padding: 20px; position: relative; cursor: pointer; transition: all 0.3s; }
+  .arch-layer:hover { transform: scale(1.02); }
+  .arch-layer .layer-label { font-size: 12px; text-transform: uppercase; letter-spacing: 2px; margin-bottom: 8px; opacity: 0.7; }
+  .arch-layer .layer-title { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+  .arch-layer .layer-desc { font-size: 13px; opacity: 0.8; }
+  .arch-layer .layer-files { font-size: 12px; opacity: 0.5; margin-top: 6px; }
+
+  .layer-cli { background: linear-gradient(135deg, #1b4332, #2d6a4f); border: 1px solid #40916c; }
+  .layer-engine { background: linear-gradient(135deg, #7b2d26, #c0392b); border: 1px solid #e74c3c; }
+  .layer-provider { background: linear-gradient(135deg, #4a1a6b, #6c3483); border: 1px solid #9b59b6; }
+  .layer-tools { background: linear-gradient(135deg, #1a3a5c, #2471a3); border: 1px solid #3498db; }
+  .layer-services { background: linear-gradient(135deg, #5c4a1a, #b7950b); border: 1px solid #f1c40f; }
+  .layer-agents { background: linear-gradient(135deg, #5c1a2a, #a93226); border: 1px solid #e74c3c; }
+
+  .arrow-down { text-align: center; font-size: 24px; color: #555; }
+
+  /* Flow Diagram */
+  .flow-section { margin: 20px 0; }
+  .flow-title { font-size: 18px; font-weight: 600; color: #e94560; margin-bottom: 15px; }
+  .flow-steps { display: flex; flex-direction: column; gap: 0; }
+  .flow-step { display: flex; align-items: stretch; gap: 15px; }
+  .flow-line { width: 40px; display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
+  .flow-dot { width: 16px; height: 16px; border-radius: 50%; flex-shrink: 0; }
+  .flow-connector { width: 2px; flex: 1; min-height: 10px; }
+  .flow-body { flex: 1; padding: 10px 16px; margin-bottom: 8px; border-radius: 8px; background: #1a1a2e; border-left: 3px solid; }
+  .flow-body h4 { font-size: 14px; margin-bottom: 4px; }
+  .flow-body p { font-size: 13px; color: #aaa; }
+  .flow-body code { background: #252540; padding: 2px 6px; border-radius: 3px; font-size: 12px; color: #e94560; }
+
+  .c1 .flow-dot, .c1 .flow-connector { background: #2ecc71; } .c1 .flow-body { border-color: #2ecc71; }
+  .c2 .flow-dot, .c2 .flow-connector { background: #e74c3c; } .c2 .flow-body { border-color: #e74c3c; }
+  .c3 .flow-dot, .c3 .flow-connector { background: #9b59b6; } .c3 .flow-body { border-color: #9b59b6; }
+  .c4 .flow-dot, .c4 .flow-connector { background: #3498db; } .c4 .flow-body { border-color: #3498db; }
+  .c5 .flow-dot, .c5 .flow-connector { background: #f39c12; } .c5 .flow-body { border-color: #f39c12; }
+  .c6 .flow-dot, .c6 .flow-connector { background: #e94560; } .c6 .flow-body { border-color: #e94560; }
+
+  /* Phase Timeline */
+  .timeline { position: relative; padding: 20px 0; }
+  .phase-card { display: flex; gap: 20px; margin-bottom: 20px; align-items: flex-start; cursor: pointer; transition: all 0.3s; }
+  .phase-card:hover { transform: translateX(5px); }
+  .phase-num { width: 50px; height: 50px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 700; flex-shrink: 0; }
+  .phase-info { flex: 1; background: #1a1a2e; border-radius: 10px; padding: 16px 20px; border: 1px solid #333; }
+  .phase-info h3 { font-size: 16px; margin-bottom: 4px; }
+  .phase-info .phase-meta { font-size: 12px; color: #888; margin-bottom: 8px; }
+  .phase-info .phase-desc { font-size: 13px; color: #bbb; }
+  .phase-info .phase-output { margin-top: 8px; padding: 8px 12px; background: #252540; border-radius: 6px; font-size: 12px; color: #2ecc71; }
+  .phase-info .phase-deps { margin-top: 6px; font-size: 11px; color: #e94560; }
+
+  .p1 .phase-num { background: #2ecc71; color: #000; }
+  .p2 .phase-num { background: #3498db; color: #fff; }
+  .p3 .phase-num { background: #9b59b6; color: #fff; }
+  .p4 .phase-num { background: #e67e22; color: #fff; }
+  .p5 .phase-num { background: #1abc9c; color: #000; }
+  .p6 .phase-num { background: #e74c3c; color: #fff; }
+  .p7 .phase-num { background: #f39c12; color: #000; }
+  .p8 .phase-num { background: #2c3e50; color: #fff; }
+  .p9 .phase-num { background: #8e44ad; color: #fff; }
+  .p10 .phase-num { background: #c0392b; color: #fff; }
+
+  /* Detail Panel */
+  .detail-panel { display: none; margin-top: 15px; padding: 20px; background: #0d0d1a; border-radius: 8px; border: 1px solid #444; }
+  .detail-panel.open { display: block; }
+  .detail-panel h4 { color: #e94560; margin-bottom: 10px; }
+  .detail-panel pre { background: #1a1a2e; padding: 15px; border-radius: 6px; font-size: 12px; overflow-x: auto; color: #ccc; line-height: 1.5; }
+  .detail-panel .mapping { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .mapping-item { padding: 10px; background: #1a1a2e; border-radius: 6px; font-size: 12px; }
+  .mapping-item .ts-label { color: #e94560; font-weight: 600; }
+  .mapping-item .py-label { color: #2ecc71; font-weight: 600; }
+  .mapping-item .arrow { color: #888; margin: 0 6px; }
+
+  /* Provider Grid */
+  .provider-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 15px; margin-top: 20px; }
+  .provider-card { background: #1a1a2e; border: 1px solid #333; border-radius: 10px; padding: 16px; transition: all 0.3s; }
+  .provider-card:hover { border-color: #e94560; transform: translateY(-3px); }
+  .provider-card h4 { font-size: 15px; margin-bottom: 6px; }
+  .provider-card .models { font-size: 12px; color: #aaa; }
+  .provider-card .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; margin-top: 6px; }
+  .tag-openai { background: #1a3a2e; color: #2ecc71; }
+  .tag-custom { background: #3a1a2e; color: #e94560; }
+  .tag-local { background: #1a2a3e; color: #3498db; }
+
+  /* Comparison Table */
+  .comp-table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 13px; }
+  .comp-table th { background: #252540; padding: 10px; text-align: left; color: #e94560; border-bottom: 2px solid #e94560; }
+  .comp-table td { padding: 10px; border-bottom: 1px solid #2a2a3e; }
+  .comp-table tr:hover { background: #1a1a2e; }
+
+  /* Value Ranking */
+  .value-bar { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+  .value-label { width: 140px; font-size: 13px; flex-shrink: 0; }
+  .value-track { flex: 1; height: 24px; background: #1a1a2e; border-radius: 12px; overflow: hidden; position: relative; }
+  .value-fill { height: 100%; border-radius: 12px; display: flex; align-items: center; justify-content: flex-end; padding-right: 10px; font-size: 11px; font-weight: 700; transition: width 1s ease; }
+  .value-pct { width: 45px; text-align: right; font-size: 12px; color: #888; flex-shrink: 0; }
+
+  /* Key Insight */
+  .insight-box { background: linear-gradient(135deg, #1a1a2e, #252540); border: 1px solid #e94560; border-radius: 10px; padding: 20px; margin: 20px 0; }
+  .insight-box h3 { color: #e94560; font-size: 16px; margin-bottom: 10px; }
+  .insight-box p { font-size: 14px; color: #ccc; }
+
+  .section-title { font-size: 20px; font-weight: 700; color: #fff; margin: 25px 0 15px; padding-bottom: 8px; border-bottom: 1px solid #333; }
+
+  /* Responsive */
+  @media (max-width: 768px) {
+    .mapping { grid-template-columns: 1fr !important; }
+    .provider-grid { grid-template-columns: 1fr !important; }
+    .tabs { gap: 2px; }
+    .tab { padding: 8px 12px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>PyClaude 架构全解</h1>
+  <p>Claude Code TypeScript → Python 重写计划 · 交互式架构指南</p>
+</div>
+
+<div class="container">
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab(0)">系统架构</div>
+  <div class="tab" onclick="switchTab(1)">请求流程</div>
+  <div class="tab" onclick="switchTab(2)">10 阶段计划</div>
+  <div class="tab" onclick="switchTab(3)">多 LLM 适配</div>
+  <div class="tab" onclick="switchTab(4)">价值排序</div>
+  <div class="tab" onclick="switchTab(5)">TS→PY 映射</div>
+</div>
+
+<!-- ====== Tab 0: Architecture ====== -->
+<div class="tab-content active" id="tab0">
+  <div class="section-title">系统分层架构（点击展开详情）</div>
+
+  <div class="arch-diagram">
+    <div class="arch-layer layer-cli" onclick="toggleDetail('d-cli')">
+      <div class="layer-label">Layer 1 · 用户界面</div>
+      <div class="layer-title">CLI / REPL</div>
+      <div class="layer-desc">用户交互层：命令行入口 + 交互式 REPL + 流式输出渲染</div>
+      <div class="layer-files">main.py · cli/repl.py · cli/display.py · cli/input.py</div>
+    </div>
+    <div class="detail-panel" id="d-cli">
+      <h4>CLI 层详解</h4>
+      <p style="font-size:13px;color:#bbb;margin-bottom:12px;">原版用 Ink (React 终端渲染器) 写了 146 个组件 + 87 个 hooks。Python 版用 <code>Click</code> 做 CLI 框架 + <code>Rich</code> 做彩色输出，大幅简化。</p>
+      <pre>
+# 原版 TypeScript (Ink/React)
+&lt;Box flexDirection="column"&gt;
+  &lt;MessageList messages={messages} /&gt;
+  &lt;InputBox onSubmit={handleSubmit} /&gt;
+&lt;/Box&gt;
+
+# Python 版 (Rich + input)
+console = Console()
+while True:
+    user_input = input("\n> ")
+    async for event in engine.submit_message(user_input):
+        console.print(event.text, end="")
+      </pre>
+    </div>
+
+    <div class="arrow-down">▼</div>
+
+    <div class="arch-layer layer-engine" onclick="toggleDetail('d-engine')">
+      <div class="layer-label">Layer 2 · 核心引擎（心脏）</div>
+      <div class="layer-title">QueryEngine</div>
+      <div class="layer-desc">驱动整个对话循环：接收用户输入 → 调 LLM → 执行工具 → 循环直到完成</div>
+      <div class="layer-files">query_engine.py · query.py · state.py · context.py</div>
+    </div>
+    <div class="detail-panel" id="d-engine">
+      <h4>QueryEngine 核心循环</h4>
+      <p style="font-size:13px;color:#bbb;margin-bottom:12px;">这是整个系统的<strong>心脏</strong>。一个 while 循环，不断地：调 API → 拿到工具调用 → 执行工具 → 把结果喂回去 → 再调 API，直到模型输出纯文本（不再请求工具）。</p>
+      <pre>
+async def submit_message(self, user_input: str):
+    self.messages.append(build_user_message(user_input))
+
+    while turn < max_turns:
+        # 1. 调 LLM（通过 Provider 抽象层）
+        response = await self.provider.stream_message(
+            messages, model, tools, system_prompt
+        )
+
+        # 2. 提取工具调用
+        tool_uses = extract_tool_uses(response)
+        if not tool_uses:
+            break  # 纯文本 → 对话结束
+
+        # 3. 逐个执行工具（含权限检查）
+        for tool_use in tool_uses:
+            permission = await check_permission(tool, input)
+            if permission.allowed:
+                result = await tool.call(input, context)
+            else:
+                result = "Permission denied"
+            self.messages.append(tool_result)
+
+        # 4. 检查是否需要上下文压缩
+        await maybe_auto_compact(self.messages)
+
+        turn += 1
+      </pre>
+    </div>
+
+    <div class="arrow-down">▼</div>
+
+    <div class="arch-layer layer-provider" onclick="toggleDetail('d-provider')">
+      <div class="layer-label">Layer 3 · LLM 适配层（新增）</div>
+      <div class="layer-title">LLMProvider 抽象层</div>
+      <div class="layer-desc">统一接口屏蔽不同 LLM 的消息格式、工具协议、流式响应差异</div>
+      <div class="layer-files">providers/base.py · providers/registry.py · providers/anthropic_provider.py · providers/openai_compat.py · providers/ollama_provider.py</div>
+    </div>
+    <div class="detail-panel" id="d-provider">
+      <h4>Provider 抽象层</h4>
+      <p style="font-size:13px;color:#bbb;margin-bottom:12px;">原版直接绑定 Anthropic SDK。Python 版在 QueryEngine 和具体 API 之间插入一个 Provider 层，支持 15+ 后端。</p>
+      <pre>
+class LLMProvider(ABC):
+    async def stream_message(messages, model, tools, system)
+        → AsyncIterator[StreamChunk]
+    def get_capabilities(model) → ModelCapabilities
+    def list_models() → list[str]
+
+# 使用方式：pyclaude -m deepseek:deepseek-chat "分析代码"
+provider, model = registry.resolve_model("deepseek:deepseek-chat")
+async for chunk in provider.stream_message(msgs, model, tools):
+    ...
+      </pre>
+    </div>
+
+    <div class="arrow-down">▼ ▼</div>
+
+    <div style="display:flex;gap:15px;width:100%;max-width:900px;">
+      <div class="arch-layer layer-tools" style="flex:1;" onclick="toggleDetail('d-tools')">
+        <div class="layer-label">Layer 4a · 工具系统</div>
+        <div class="layer-title">Tools</div>
+        <div class="layer-desc">Bash · Read · Edit · Write · Glob · Grep · Agent · WebSearch · WebFetch</div>
+        <div class="layer-files">tools/*.py · 12 个内置工具</div>
+      </div>
+      <div class="arch-layer layer-services" style="flex:1;" onclick="toggleDetail('d-services')">
+        <div class="layer-label">Layer 4b · 服务层</div>
+        <div class="layer-title">Services</div>
+        <div class="layer-desc">MCP 协议 · 权限管理 · 上下文压缩 · 会话存储 · 重试容错</div>
+        <div class="layer-files">services/**/*.py</div>
+      </div>
+    </div>
+    <div class="detail-panel" id="d-tools">
+      <h4>工具系统</h4>
+      <p style="font-size:13px;color:#bbb;margin-bottom:12px;">每个工具继承 <code>ToolDefinition</code> 基类，定义名称、输入 schema、执行逻辑。工具池在启动时组装，根据权限模式过滤。</p>
+      <div class="mapping">
+        <div class="mapping-item"><span class="ts-label">BashTool</span> — 执行 shell 命令，支持超时和安全校验</div>
+        <div class="mapping-item"><span class="ts-label">FileReadTool</span> — 读文件，支持 PDF/图片/Notebook</div>
+        <div class="mapping-item"><span class="ts-label">FileEditTool</span> — 精确字符串替换编辑</div>
+        <div class="mapping-item"><span class="ts-label">AgentTool</span> — 生成子 Agent（最复杂的工具）</div>
+        <div class="mapping-item"><span class="ts-label">GlobTool</span> — 文件名模式匹配搜索</div>
+        <div class="mapping-item"><span class="ts-label">GrepTool</span> — 内容正则搜索（调 ripgrep）</div>
+      </div>
+    </div>
+    <div class="detail-panel" id="d-services">
+      <h4>服务层</h4>
+      <div class="mapping">
+        <div class="mapping-item"><span class="py-label">MCP 协议</span> — 连接外部工具服务器，7 种配置源，6 种传输协议</div>
+        <div class="mapping-item"><span class="py-label">权限管理</span> — 5 种模式 (normal/auto/acceptEdits/bypass/plan)</div>
+        <div class="mapping-item"><span class="py-label">上下文压缩</span> — 80% 窗口自动触发，调 LLM 生成摘要替换旧消息</div>
+        <div class="mapping-item"><span class="py-label">重试容错</span> — 429/529 错误重试，指数退避，熔断器</div>
+      </div>
+    </div>
+
+    <div class="arrow-down">▼</div>
+
+    <div class="arch-layer layer-agents" onclick="toggleDetail('d-agents')">
+      <div class="layer-label">Layer 5 · 多 Agent 系统</div>
+      <div class="layer-title">Agent 子系统</div>
+      <div class="layer-desc">子 Agent 生成 · Git Worktree 隔离 · Fork 缓存优化 · Swarm 协作</div>
+      <div class="layer-files">agents/runner.py · agents/worktree.py · agents/fork.py · agents/swarm.py</div>
+    </div>
+    <div class="detail-panel" id="d-agents">
+      <h4>多 Agent 系统</h4>
+      <p style="font-size:13px;color:#bbb;margin-bottom:12px;">AgentTool 是一个特殊工具 — 它自己也会创建一个新的 QueryEngine 实例来运行子对话。子 Agent 可以递归生成更多子 Agent（有防递归保护）。</p>
+      <pre>
+主 Agent (QueryEngine #1)
+  ├── 调用 AgentTool → 创建 QueryEngine #2 (子 Agent)
+  │     ├── 工具: Bash, Read, Write...
+  │     ├── 隔离: Git Worktree (可选)
+  │     └── 结果: 返回给 #1
+  │
+  ├── 调用 AgentTool (background=true) → asyncio.Task
+  │     └── 异步执行，不阻塞主 Agent
+  │
+  └── Swarm 模式 → 多个独立进程协作
+        ├── Teammate 1 (独立 pyclaude 进程)
+        ├── Teammate 2
+        └── Teammate 3
+      </pre>
+    </div>
+  </div>
+
+  <div class="insight-box" style="margin-top:30px;">
+    <h3>关键洞察：一切都是 QueryEngine 的递归</h3>
+    <p>整个系统的本质是 <strong>QueryEngine 的递归调用</strong>。主对话是一个 QueryEngine，子 Agent 也是一个 QueryEngine，Swarm 中的每个 Teammate 还是一个 QueryEngine。它们共享相同的工具系统和服务层，但各自维护独立的消息历史和状态。理解了 QueryEngine，你就理解了 90% 的系统。</p>
+  </div>
+</div>
+
+<!-- ====== Tab 1: Request Flow ====== -->
+<div class="tab-content" id="tab1">
+  <div class="section-title">一次完整请求的生命周期</div>
+  <p style="font-size:14px;color:#aaa;margin-bottom:20px;">以 <code>pyclaude "帮我重构 utils.py"</code> 为例，追踪从用户输入到最终输出的完整路径。</p>
+
+  <div class="flow-section">
+    <div class="flow-steps">
+      <div class="flow-step c1">
+        <div class="flow-line"><div class="flow-dot"></div><div class="flow-connector"></div></div>
+        <div class="flow-body">
+          <h4>1. CLI 入口 <code>main.py</code></h4>
+          <p>Click 解析命令行参数 → 构建 <code>QueryEngineConfig</code> → 创建 <code>QueryEngine</code> 实例。如果有 <code>--resume</code> 标志，从磁盘恢复上次会话。</p>
+        </div>
+      </div>
+      <div class="flow-step c1">
+        <div class="flow-line"><div class="flow-dot"></div><div class="flow-connector"></div></div>
+        <div class="flow-body">
+          <h4>2. 上下文构建 <code>context.py</code></h4>
+          <p>并行获取：Git 状态（分支、最近提交）+ CLAUDE.md 记忆文件（用户级+项目级）+ 系统信息（cwd、日期、平台）。这些会被注入到 system prompt 中。</p>
+        </div>
+      </div>
+      <div class="flow-step c2">
+        <div class="flow-line"><div class="flow-dot"></div><div class="flow-connector"></div></div>
+        <div class="flow-body">
+          <h4>3. Provider 解析 <code>providers/registry.py</code></h4>
+          <p>解析 <code>-m deepseek:deepseek-chat</code> → 拿到 <code>OpenAICompatProvider</code> + 模型名。如果没指定，默认用 <code>AnthropicProvider</code> + sonnet。</p>
+        </div>
+      </div>
+      <div class="flow-step c3">
+        <div class="flow-line"><div class="flow-dot"></div><div class="flow-connector"></div></div>
+        <div class="flow-body">
+          <h4>4. 消息转换 <code>providers/*_provider.py</code></h4>
+          <p>将 <code>UnifiedMessage</code> 转为目标 API 格式。Anthropic 用 content blocks，OpenAI 用 function calling，Ollama 用 /api/chat。工具 schema 也做对应转换。</p>
+        </div>
+      </div>
+      <div class="flow-step c4">
+        <div class="flow-line"><div class="flow-dot"></div><div class="flow-connector"></div></div>
+        <div class="flow-body">
+          <h4>5. 流式 API 调用 <code>providers/*_provider.py</code></h4>
+          <p>发送请求，接收 SSE 流式响应。每个 chunk 被转换为统一的 <code>StreamChunk</code>（text / tool_use_start / tool_use_end / done）。重试逻辑在这一层处理。</p>
+        </div>
+      </div>
+      <div class="flow-step c5">
+        <div class="flow-line"><div class="flow-dot"></div><div class="flow-connector"></div></div>
+        <div class="flow-body">
+          <h4>6. 工具执行 <code>query_engine.py</code></h4>
+          <p>收到 <code>tool_use</code> → 查找工具 → <strong>权限检查</strong>（read-only 自动通过，写操作看权限模式）→ 执行 → 结果追加到消息列表。模型可能在一轮中调用多个工具。</p>
+        </div>
+      </div>
+      <div class="flow-step c5">
+        <div class="flow-line"><div class="flow-dot"></div><div class="flow-connector"></div></div>
+        <div class="flow-body">
+          <h4>7. 上下文压缩检查 <code>services/compact/auto.py</code></h4>
+          <p>估算当前消息总 token 数。如果超过阈值（context_window × 80%），调 LLM 生成对话摘要，替换旧消息，释放上下文空间。最多连续失败 3 次就停止尝试。</p>
+        </div>
+      </div>
+      <div class="flow-step c6">
+        <div class="flow-line"><div class="flow-dot"></div><div class="flow-connector"></div></div>
+        <div class="flow-body">
+          <h4>8. 循环回到步骤 4</h4>
+          <p>工具结果被追加到消息中，再次调用 LLM。模型看到工具执行结果后，决定是继续调用工具还是输出文本回复。<strong>直到模型不再请求工具为止</strong>。</p>
+        </div>
+      </div>
+      <div class="flow-step c1">
+        <div class="flow-line"><div class="flow-dot"></div><div class="flow-connector" style="background:transparent;"></div></div>
+        <div class="flow-body">
+          <h4>9. 输出 & 持久化</h4>
+          <p>最终文本流式输出到终端（Rich 渲染 Markdown）。会话记录追加到 JSONL 文件。用量统计（token 数、费用）更新到 state。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="insight-box">
+    <h3>特殊情况：Agent 中的 Agent</h3>
+    <p>如果在步骤 6 中 LLM 调用了 <code>AgentTool</code>，会在步骤 6 内部<strong>重新走一遍步骤 2-9</strong>（创建新的 QueryEngine）。子 Agent 完成后，其输出作为工具结果返回给父 Agent，父 Agent 继续循环。这就是递归。</p>
+  </div>
+</div>
+
+<!-- ====== Tab 2: Phases ====== -->
+<div class="tab-content" id="tab2">
+  <div class="section-title">10 阶段渐进式实施计划</div>
+  <p style="font-size:14px;color:#aaa;margin-bottom:25px;">每个阶段都有独立的可运行交付物。不会出现"写了很多但跑不起来"的情况。总计 20-28 周，~123 个 Python 文件，15,000-20,000 行代码。</p>
+
+  <div class="timeline">
+    <div class="phase-card p1" onclick="toggleDetail('pd1')">
+      <div class="phase-num">1</div>
+      <div class="phase-info">
+        <h3>基础框架</h3>
+        <div class="phase-meta">2-3 周 · ~15 文件 · 无依赖</div>
+        <div class="phase-desc">项目骨架 + 类型系统 + 状态管理 + API 客户端 + QueryEngine 核心循环 + REPL 界面。9 个文件就能跑起来对话。</div>
+        <div class="phase-output">交付物：能与 Claude API 基本对话（无工具调用）</div>
+      </div>
+    </div>
+    <div class="detail-panel" id="pd1">
+      <h4>Phase 1 创建顺序</h4>
+      <pre>
+1. pyproject.toml           → 项目配置和依赖
+2. types/message.py         → TextBlock, ToolUseBlock, UserMessage, AssistantMessage
+3. tool.py                  → ToolDefinition 抽象基类
+4. state.py                 → AppState dataclass + StateStore
+5. services/api/client.py   → get_anthropic_client() 工厂
+6. services/api/retry.py    → query_with_retry() 重试逻辑
+7. query.py                 → 消息标准化 + API 调用
+8. query_engine.py          → 核心 while 循环（先不含工具执行）
+9. cli/repl.py              → Rich + input() 交互界面
+10. main.py                 → Click CLI 入口
+      </pre>
+    </div>
+
+    <div class="phase-card p2" onclick="toggleDetail('pd2')">
+      <div class="phase-num">2</div>
+      <div class="phase-info">
+        <h3>工具系统</h3>
+        <div class="phase-meta">3-4 周 · ~20 文件 · 依赖 Phase 1</div>
+        <div class="phase-desc">实现 12 个内置工具：Bash、Read、Edit、Write、Glob、Grep、WebSearch、WebFetch 等。这是让 Claude "能干活"的关键。</div>
+        <div class="phase-output">交付物：Claude 能读写文件、执行命令、搜索代码</div>
+      </div>
+    </div>
+    <div class="detail-panel" id="pd2">
+      <h4>工具实现优先级</h4>
+      <pre>
+高优先级（核心操作能力）:
+  1. BashTool     — subprocess + 超时 + 安全校验
+  2. FileReadTool — 支持 text/PDF/image/notebook
+  3. FileEditTool — 精确字符串替换
+  4. FileWriteTool — 创建/覆写文件
+  5. GlobTool     — pathlib.glob 文件搜索
+  6. GrepTool     — 调 ripgrep 内容搜索
+
+中优先级（扩展能力）:
+  7. WebSearchTool  — 搜索 API
+  8. WebFetchTool   — httpx + markdownify
+  9. NotebookEditTool — nbformat 库
+  10. TodoWriteTool  — 内存 todo list
+
+低优先级（Phase 6 实现）:
+  11. AgentTool     — 需要整个 Agent 子系统
+      </pre>
+    </div>
+
+    <div class="phase-card p3" onclick="toggleDetail('pd3')">
+      <div class="phase-num">3</div>
+      <div class="phase-info">
+        <h3>命令系统 & 上下文管理</h3>
+        <div class="phase-meta">2-3 周 · ~20 文件 · 依赖 Phase 1-2</div>
+        <div class="phase-desc">Slash 命令 (/compact, /config, /commit, /cost...) + Git 状态注入 + CLAUDE.md 记忆加载 + 自动上下文压缩。</div>
+        <div class="phase-output">交付物：支持 slash 命令、自动压缩、会话不崩</div>
+      </div>
+    </div>
+    <div class="detail-panel" id="pd3">
+      <h4>上下文压缩机制</h4>
+      <pre>
+触发条件: token_count > context_window × 80% - 13000
+  ↓
+调用 LLM 生成对话摘要（compact prompt）
+  ↓
+用摘要替换旧消息（保留最近几条）
+  ↓
+token_count 大幅下降，可以继续对话
+
+安全机制:
+- 连续失败 3 次 → 停止尝试（熔断器）
+- 压缩前保留关键上下文（系统提示、工具定义）
+      </pre>
+    </div>
+
+    <div class="phase-card p4">
+      <div class="phase-num">4</div>
+      <div class="phase-info">
+        <h3>权限系统</h3>
+        <div class="phase-meta">1-2 周 · ~5 文件 · 依赖 Phase 2</div>
+        <div class="phase-desc">5 种权限模式：normal（每次询问）、auto（安全操作自动通过）、acceptEdits（编辑自动通过）、bypass（全部通过）、plan（规划模式）。</div>
+        <div class="phase-output">交付物：完整的权限控制，支持 --auto 和 --bypass 启动选项</div>
+      </div>
+    </div>
+
+    <div class="phase-card p5">
+      <div class="phase-num">5</div>
+      <div class="phase-info">
+        <h3>MCP 协议集成</h3>
+        <div class="phase-meta">2-3 周 · ~10 文件 · 依赖 Phase 2</div>
+        <div class="phase-desc">连接外部工具服务器（stdio/sse/http），多源配置合并（项目/.mcp.json + 用户全局 + 企业级），工具自动发现。</div>
+        <div class="phase-output">交付物：能连接 MCP 服务器，使用外部工具</div>
+      </div>
+    </div>
+
+    <div class="phase-card p6" onclick="toggleDetail('pd6')">
+      <div class="phase-num">6</div>
+      <div class="phase-info">
+        <h3>多 Agent 系统</h3>
+        <div class="phase-meta">3-4 周 · ~15 文件 · 依赖 Phase 1-5</div>
+        <div class="phase-desc">子 Agent 生成 + Git Worktree 隔离 + Fork 缓存优化 + Swarm 协作。整个项目最复杂的部分。</div>
+        <div class="phase-output">交付物：完整的多 Agent 系统，支持 worktree 隔离和后台执行</div>
+        <div class="phase-deps">依赖所有前置 Phase，最好最后做</div>
+      </div>
+    </div>
+    <div class="detail-panel" id="pd6">
+      <h4>多 Agent 系统的三种执行模式</h4>
+      <pre>
+1. 同步执行 (默认)
+   父 Agent → 创建子 QueryEngine → 等待完成 → 拿到结果 → 继续
+
+2. 异步后台 (run_in_background=true)
+   父 Agent → asyncio.create_task(子 Agent) → 立即返回 → 继续其他工作
+   子 Agent 在后台独立运行，结果写入磁盘
+
+3. Swarm 协作 (多进程)
+   主 Agent → 生成 N 个 Teammate 进程 → 各自独立执行
+   后端选择: subprocess (跨平台) / tmux / iTerm2 / in-process
+      </pre>
+    </div>
+
+    <div class="phase-card p7">
+      <div class="phase-num">7</div>
+      <div class="phase-info">
+        <h3>技能 & 插件系统</h3>
+        <div class="phase-meta">2 周 · ~8 文件 · 依赖 Phase 5</div>
+        <div class="phase-desc">SKILL.md 加载（frontmatter 解析）+ 插件注册表 + 多目录技能发现（用户级/项目级/插件级）。</div>
+        <div class="phase-output">交付物：可扩展的技能和插件系统</div>
+      </div>
+    </div>
+
+    <div class="phase-card p8">
+      <div class="phase-num">8</div>
+      <div class="phase-info">
+        <h3>Hook 系统 & 高级功能</h3>
+        <div class="phase-meta">2 周 · ~10 文件 · 依赖 Phase 2-3</div>
+        <div class="phase-desc">Pre/Post 钩子（工具执行前后、压缩前后）+ Token 计算 + 记忆系统（CLAUDE.md 多层级加载）。</div>
+        <div class="phase-output">交付物：Hook 系统、记忆系统、token 管理</div>
+      </div>
+    </div>
+
+    <div class="phase-card p9">
+      <div class="phase-num">9</div>
+      <div class="phase-info">
+        <h3>会话持久化 & 配置</h3>
+        <div class="phase-meta">1 周 · ~5 文件 · 依赖 Phase 3</div>
+        <div class="phase-desc">会话 JSONL 存储 + --resume 恢复 + Pydantic Settings 配置（支持环境变量 + JSON 文件）。</div>
+        <div class="phase-output">交付物：会话恢复、配置持久化</div>
+      </div>
+    </div>
+
+    <div class="phase-card p10">
+      <div class="phase-num">10</div>
+      <div class="phase-info">
+        <h3>集成测试 & 打磨</h3>
+        <div class="phase-meta">2 周 · ~15 文件 · 依赖所有</div>
+        <div class="phase-desc">端到端测试 + CLI 参数完善 + 错误处理打磨 + 文档。</div>
+        <div class="phase-output">交付物：生产可用的 pyclaude CLI 工具</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="insight-box">
+    <h3>建议的依赖顺序</h3>
+    <p>Phase 1 → 2 → 3 → 4 是线性依赖，必须按顺序。Phase 5 和 Phase 8 可以并行。Phase 6 最好放在最后（依赖最多、最复杂）。Phase 7 依赖 Phase 5。Phase 9 和 10 收尾。如果你时间有限，做完 Phase 1-4 就已经有一个能用的工具了。</p>
+  </div>
+</div>
+
+<!-- ====== Tab 3: Multi-LLM ====== -->
+<div class="tab-content" id="tab3">
+  <div class="section-title">多 LLM 适配架构</div>
+  <p style="font-size:14px;color:#aaa;margin-bottom:20px;">一个 Provider 抽象层覆盖 15+ 后端。核心洞察：大部分国产模型兼容 OpenAI API 格式。</p>
+
+  <div class="provider-grid">
+    <div class="provider-card">
+      <h4>Anthropic</h4>
+      <div class="models">Claude Opus 4 · Sonnet 4 · Haiku 4.5</div>
+      <div><span class="tag tag-custom">独立适配 · 原生支持</span></div>
+    </div>
+    <div class="provider-card">
+      <h4>OpenAI</h4>
+      <div class="models">GPT-4o · GPT-4-turbo · o3-mini</div>
+      <div><span class="tag tag-openai">OpenAI 兼容格式</span></div>
+    </div>
+    <div class="provider-card">
+      <h4>DeepSeek 深度求索</h4>
+      <div class="models">deepseek-chat · deepseek-coder · deepseek-reasoner</div>
+      <div><span class="tag tag-openai">OpenAI 兼容格式</span></div>
+    </div>
+    <div class="provider-card">
+      <h4>Qwen 通义千问</h4>
+      <div class="models">qwen-max · qwen-plus · qwen-turbo · qwen-long</div>
+      <div><span class="tag tag-openai">OpenAI 兼容格式</span></div>
+    </div>
+    <div class="provider-card">
+      <h4>Moonshot 月之暗面</h4>
+      <div class="models">moonshot-v1-8k/32k/128k</div>
+      <div><span class="tag tag-openai">OpenAI 兼容格式</span></div>
+    </div>
+    <div class="provider-card">
+      <h4>Yi 零一万物</h4>
+      <div class="models">yi-large · yi-medium · yi-large-turbo</div>
+      <div><span class="tag tag-openai">OpenAI 兼容格式</span></div>
+    </div>
+    <div class="provider-card">
+      <h4>MiniMax</h4>
+      <div class="models">abab6.5s-chat (245K 窗口)</div>
+      <div><span class="tag tag-openai">OpenAI 兼容格式</span></div>
+    </div>
+    <div class="provider-card">
+      <h4>SiliconFlow 硅基流动</h4>
+      <div class="models">DeepSeek-V3 · Qwen2.5-72B · Llama-3.3-70B</div>
+      <div><span class="tag tag-openai">OpenAI 兼容 · 聚合平台</span></div>
+    </div>
+    <div class="provider-card">
+      <h4>百度文心一言</h4>
+      <div class="models">ERNIE-4.0 · ERNIE-3.5 · ERNIE-Speed</div>
+      <div><span class="tag tag-custom">独立适配 · JWT 认证</span></div>
+    </div>
+    <div class="provider-card">
+      <h4>智谱 GLM</h4>
+      <div class="models">glm-4-plus · glm-4-flash · glm-4-long</div>
+      <div><span class="tag tag-custom">独立适配 · JWT 签名</span></div>
+    </div>
+    <div class="provider-card">
+      <h4>Ollama 本地</h4>
+      <div class="models">Llama 3 · Qwen 2.5 · DeepSeek · Gemma · Mistral</div>
+      <div><span class="tag tag-local">本地部署 · HTTP API</span></div>
+    </div>
+    <div class="provider-card">
+      <h4>vLLM / LM Studio</h4>
+      <div class="models">任意本地模型</div>
+      <div><span class="tag tag-local">本地部署 · OpenAI 兼容</span></div>
+    </div>
+  </div>
+
+  <div class="section-title" style="margin-top:30px;">能力差异处理策略</div>
+  <table class="comp-table">
+    <tr><th>差异项</th><th>问题</th><th>解决方案</th></tr>
+    <tr><td>Tool Use</td><td>部分模型不支持 function calling</td><td>降级为文本模式：在 prompt 中描述工具，从输出文本中解析 XML/JSON 工具调用</td></tr>
+    <tr><td>System Prompt</td><td>部分模型无 system role</td><td>将 system 内容合并到第一条 user message 前面</td></tr>
+    <tr><td>Context Window</td><td>从 8K 到 10M 差异巨大</td><td>auto_compact 阈值动态计算：window × 80%</td></tr>
+    <tr><td>Thinking</td><td>仅 Claude 和 DeepSeek-R1 支持</td><td>通过 capabilities.supports_thinking 条件启用</td></tr>
+    <tr><td>Vision</td><td>部分模型不支持图片输入</td><td>检查 capabilities.supports_vision，不支持时跳过图片 block</td></tr>
+    <tr><td>消息格式</td><td>Anthropic 用 content blocks，OpenAI 用 messages</td><td>UnifiedMessage 统一格式，各 Provider 做双向转换</td></tr>
+  </table>
+</div>
+
+<!-- ====== Tab 4: Value ====== -->
+<div class="tab-content" id="tab4">
+  <div class="section-title">模块价值排序</div>
+  <p style="font-size:14px;color:#aaa;margin-bottom:25px;">基于"难以复制程度"和"对系统功能的贡献"排序。重写时应按价值从高到低分配精力。</p>
+
+  <div style="margin:20px 0;">
+    <div class="value-bar">
+      <div class="value-label">Tool 编排系统</div>
+      <div class="value-track"><div class="value-fill" style="width:30%;background:linear-gradient(90deg,#e74c3c,#c0392b);">核心</div></div>
+      <div class="value-pct">30%</div>
+    </div>
+    <div class="value-bar">
+      <div class="value-label">Context 管理</div>
+      <div class="value-track"><div class="value-fill" style="width:20%;background:linear-gradient(90deg,#e67e22,#d35400);">关键</div></div>
+      <div class="value-pct">20%</div>
+    </div>
+    <div class="value-bar">
+      <div class="value-label">Multi-Agent</div>
+      <div class="value-track"><div class="value-fill" style="width:18%;background:linear-gradient(90deg,#9b59b6,#8e44ad);">高</div></div>
+      <div class="value-pct">18%</div>
+    </div>
+    <div class="value-bar">
+      <div class="value-label">MCP 协议</div>
+      <div class="value-track"><div class="value-fill" style="width:12%;background:linear-gradient(90deg,#3498db,#2980b9);">中高</div></div>
+      <div class="value-pct">12%</div>
+    </div>
+    <div class="value-bar">
+      <div class="value-label">权限安全系统</div>
+      <div class="value-track"><div class="value-fill" style="width:10%;background:linear-gradient(90deg,#1abc9c,#16a085);">中</div></div>
+      <div class="value-pct">10%</div>
+    </div>
+    <div class="value-bar">
+      <div class="value-label">重试容错</div>
+      <div class="value-track"><div class="value-fill" style="width:5%;background:linear-gradient(90deg,#95a5a6,#7f8c8d);"></div></div>
+      <div class="value-pct">5%</div>
+    </div>
+    <div class="value-bar">
+      <div class="value-label">记忆系统</div>
+      <div class="value-track"><div class="value-fill" style="width:3%;background:linear-gradient(90deg,#bdc3c7,#95a5a6);"></div></div>
+      <div class="value-pct">3%</div>
+    </div>
+    <div class="value-bar">
+      <div class="value-label">CLI / UI</div>
+      <div class="value-track"><div class="value-fill" style="width:2%;background:linear-gradient(90deg,#bdc3c7,#95a5a6);"></div></div>
+      <div class="value-pct">2%</div>
+    </div>
+  </div>
+
+  <div class="insight-box">
+    <h3>为什么 Tool 编排 > Multi-Agent？</h3>
+    <p>Multi-Agent 看起来更"炫"，但它本质上是 QueryEngine 的递归复用。真正难的是 QueryEngine 内部的<strong>工具编排逻辑</strong>：如何把 LLM 的工具调用请求转换为实际操作、如何处理权限、如何处理工具执行失败、如何在工具结果太大时截断、如何在多个工具调用之间协调。这套编排逻辑是让 LLM 从"能聊天"变成"能干活"的关键。</p>
+  </div>
+
+  <div class="insight-box">
+    <h3>最难复制的不是单个模块</h3>
+    <p>而是<strong>模块之间的交互逻辑</strong>：Tool 编排如何与 Context 管理联动（工具结果太大时自动截断）、Agent 如何与权限系统联动（子 Agent 的 permission 向上冒泡）、Context 压缩如何与会话持久化联动（压缩后的摘要也要保存）。这些交叉逻辑在代码中散布在各处，需要整体理解才能正确实现。</p>
+  </div>
+</div>
+
+<!-- ====== Tab 5: Mapping ====== -->
+<div class="tab-content" id="tab5">
+  <div class="section-title">TypeScript → Python 映射表</div>
+  <p style="font-size:14px;color:#aaa;margin-bottom:20px;">核心源文件的一对一映射关系。点击可展开实现差异。</p>
+
+  <table class="comp-table">
+    <tr><th>功能</th><th>TypeScript 原版</th><th>Python 重写</th><th>复杂度</th></tr>
+    <tr><td>核心引擎</td><td>QueryEngine.ts (1,295 行)</td><td>query_engine.py (~400 行)</td><td style="color:#e74c3c;">高</td></tr>
+    <tr><td>工具基类</td><td>Tool.ts (792 行)</td><td>tool.py (~150 行)</td><td style="color:#e67e22;">中</td></tr>
+    <tr><td>API 客户端</td><td>services/api/client.ts</td><td>services/api/client.py</td><td style="color:#2ecc71;">低</td></tr>
+    <tr><td>重试逻辑</td><td>services/api/withRetry.ts</td><td>services/api/retry.py</td><td style="color:#2ecc71;">低</td></tr>
+    <tr><td>状态管理</td><td>state/AppStateStore.ts (120+字段)</td><td>state.py (~100 行)</td><td style="color:#e67e22;">中</td></tr>
+    <tr><td>上下文</td><td>context.ts</td><td>context.py</td><td style="color:#2ecc71;">低</td></tr>
+    <tr><td>自动压缩</td><td>services/compact/autoCompact.ts</td><td>services/compact/auto.py</td><td style="color:#e67e22;">中</td></tr>
+    <tr><td>Bash 工具</td><td>tools/BashTool/ (多文件)</td><td>tools/bash_tool.py</td><td style="color:#e67e22;">中</td></tr>
+    <tr><td>文件读取</td><td>tools/FileReadTool/</td><td>tools/file_read_tool.py</td><td style="color:#2ecc71;">低</td></tr>
+    <tr><td>文件编辑</td><td>tools/FileEditTool/</td><td>tools/file_edit_tool.py</td><td style="color:#2ecc71;">低</td></tr>
+    <tr><td>Agent 工具</td><td>tools/AgentTool/ (233KB!)</td><td>tools/agent_tool.py + agents/*</td><td style="color:#e74c3c;">极高</td></tr>
+    <tr><td>Worktree</td><td>utils/worktree.ts</td><td>agents/worktree.py</td><td style="color:#e67e22;">中</td></tr>
+    <tr><td>Fork Agent</td><td>tools/AgentTool/forkSubagent.ts</td><td>agents/fork.py</td><td style="color:#e74c3c;">高</td></tr>
+    <tr><td>Swarm</td><td>utils/swarm/**</td><td>agents/swarm.py</td><td style="color:#e74c3c;">高</td></tr>
+    <tr><td>MCP 客户端</td><td>services/mcp/client.ts</td><td>services/mcp/client.py</td><td style="color:#e67e22;">中</td></tr>
+    <tr><td>MCP 配置</td><td>services/mcp/config.ts</td><td>services/mcp/config.py</td><td style="color:#2ecc71;">低</td></tr>
+    <tr><td>权限管理</td><td>hooks/useCanUseTool.tsx</td><td>services/permissions/manager.py</td><td style="color:#e67e22;">中</td></tr>
+    <tr><td>命令系统</td><td>commands.ts (87+ 命令)</td><td>commands/*.py (15-20 个)</td><td style="color:#2ecc71;">低</td></tr>
+    <tr><td>记忆</td><td>utils/claudemd.ts</td><td>utils/claude_md.py</td><td style="color:#2ecc71;">低</td></tr>
+    <tr><td>会话存储</td><td>history.ts</td><td>services/session/storage.py</td><td style="color:#2ecc71;">低</td></tr>
+    <tr><td>UI 层</td><td>146 Ink 组件 + 87 hooks</td><td>cli/repl.py + Rich (~200 行)</td><td style="color:#2ecc71;">低 (大幅简化)</td></tr>
+    <tr><td style="color:#9b59b6;">Provider 层 (新增)</td><td style="color:#888;">不存在</td><td>providers/*.py</td><td style="color:#e67e22;">中</td></tr>
+  </table>
+
+  <div class="insight-box" style="margin-top:20px;">
+    <h3>代码量对比</h3>
+    <p>TypeScript 原版约 <strong>150,000 行</strong>（1,884 文件），Python 版预计 <strong>15,000-20,000 行</strong>（~123 文件）。缩减约 90%。主要节省来自：UI 层从 146 个 React 组件简化为 Rich 输出（-80%）、去掉编译时特性门控（-5%）、Python 语法更简洁（-5%）。但核心逻辑不会减少。</p>
+  </div>
+</div>
+
+</div><!-- container -->
+
+<script>
+function switchTab(idx) {
+  document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', i===idx));
+  document.querySelectorAll('.tab-content').forEach((c,i) => c.classList.toggle('active', i===idx));
+  // Close all detail panels when switching tabs
+  document.querySelectorAll('.detail-panel').forEach(p => p.classList.remove('open'));
+}
+
+function toggleDetail(id) {
+  const panel = document.getElementById(id);
+  const isOpen = panel.classList.contains('open');
+  // Close all panels first
+  document.querySelectorAll('.detail-panel').forEach(p => p.classList.remove('open'));
+  if (!isOpen) panel.classList.add('open');
+}
+
+// Animate value bars on tab 4
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.querySelectorAll('.value-fill').forEach(bar => {
+        const w = bar.style.width;
+        bar.style.width = '0%';
+        setTimeout(() => bar.style.width = w, 100);
+      });
+    }
+  });
+});
+document.querySelectorAll('#tab4').forEach(el => observer.observe(el));
+</script>
+
+</body>
+</html>
