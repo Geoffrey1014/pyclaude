@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal
 
 Role = Literal["user", "assistant", "system", "tool"]
-ChunkType = Literal["text", "tool_call", "done", "error"]
+ChunkType = Literal["text", "tool_call", "tool_result", "done", "error"]
 
 
 @dataclass
@@ -86,6 +86,9 @@ class StreamChunk:
 
     - "text": `text` populated.
     - "tool_call": `tool_call` populated (full call — providers buffer internally).
+    - "tool_result": engine-emitted after a tool runs. `text` holds the result
+      string; `tool_call` references the originating call; `error` is set
+      iff the tool returned a `ToolError`.
     - "done": final chunk, `usage` should be populated here.
     - "error": `error` describes what went wrong; stream will end after this.
     """

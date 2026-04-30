@@ -2,7 +2,12 @@
 
 A Python rewrite of Claude Code with multi-LLM support.
 
-## Status: Phase 1 (MVP, no tools yet)
+## Status: Phase 2.1 — tool framework + ReadTool
+
+Engine now runs an agent loop when tools are registered. Currently the only
+concrete tool is `Read`; `Bash`/`Edit`/`Write`/`Glob`/`Grep` and the
+permission layer land in 2.2–2.4. Providers still raise on `tools=` until 2.2
+wires up the per-provider tool-call protocol.
 
 ## Install (dev)
 
