@@ -38,7 +38,14 @@ pyclaude --model ollama:llama3.1
 ## Test
 
 ```bash
-pytest -m "not e2e"         # unit + integration
-ruff check
-mypy src/
+PYTHONPATH=src python -m pytest -m "not e2e"   # unit + integration, ~1.5s
+PYTHONPATH=src python -m mypy src/
+ruff check src/ tests/
 ```
+
+pyclaude is an agent harness, so testing is split into **two layers**:
+Layer 1 (the commands above — code-level) runs every commit; Layer 2
+(eval suite + structured logs — harness-level) lands in Phase 2.5 and runs
+on tool changes. Full strategy, technique guide (FakeProvider / respx /
+tmp_path), and the "add a new tool" checklist live in
+[`docs/testing.md`](docs/testing.md).
